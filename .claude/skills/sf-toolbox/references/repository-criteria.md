@@ -48,6 +48,7 @@ class BookRepository extends ServiceEntityRepository implements BuilderCriteriaI
   ```
 - `getValue(mixed $value): mixed` — auto-converts UUID strings and `Symfony\Component\Uid\AbstractUid` objects to binary for Doctrine parameters; used internally, rarely called directly.
 - `setParameter(string $name, $value, ?string $type = null): self` — sets on the *parent* QB when inside a sub-query, otherwise on the current one.
+- `bindParameter(string $base, $value, ?string $type = null): string` — binds under a deterministic name `<base>_<N>` (N = params already on the param-holding QB) and returns it. Use this instead of `setParameter()` with a random name (`uniqid()`): random names change the DQL on every call, which defeats Doctrine's query cache and makes `cache.system` grow without bound in prod.
 
 ## `WhereCriteria` — simple filters (all delegate to `complexQuery`+`ComplexBuilder`)
 
@@ -60,7 +61,7 @@ Also: `whereExpr`/`orWhereExpr`/`andWhereExpr(ExpressionInterface $expr)` for ra
 Passed into `complexQuery()` callbacks. Same comparison methods as `WhereCriteria` (`eq`, `notEq`, `in`, `notIn`, `gte`, `gt`, `lte`, `lt`, `isNull`, `isNotNull`, `between`) but each **returns a Doctrine expression** instead of `self` — `eq`/`notEq`/`gte`/`gt`/`lte`/`lt` return `Comparison`, `in`/`notIn` return `Func` (narrowed per-operator return types, not a `Comparison|Func` union), plus:
 - `andX(...$conditions)`, `orX(...$conditions)` — composite expressions; `null` entries are filtered out, and an all-null/empty set returns `null` (so you can conditionally build a WHERE without `if` branches).
 - `searchIntoFields(...)` — same as `WhereCriteria` but returns the raw `orX` expression.
-- Automatically parameter-binds values it's given (unique generated names via `uniqid()`), and detects UUID strings *or* `Symfony\Component\Uid\AbstractUid` objects (e.g. `Uuid`) to bind them with Doctrine type `uuid`.
+- Automatically parameter-binds values it's given (deterministic per-query names such as `valuestatus_0` via `bindParameter()`, so the same query always yields the same DQL and hits Doctrine's query cache), and detects UUID strings *or* `Symfony\Component\Uid\AbstractUid` objects (e.g. `Uuid`) to bind them with Doctrine type `uuid`.
 
 Use `ComplexBuilder` directly (not `WhereCriteria`) when you need to combine several conditions with `andX`/`orX` inside one `complexQuery()` call, e.g. optional/conditional filters:
 ```php
@@ -84,7 +85,7 @@ $repo->getQB()->complexQuery(fn (ComplexBuilder $cb) => $cb->andX(
 
 ## `GroupAndOrderCriteria`
 
-- `order(string $field, string $direction = 'ASC', ?string $customAlias = null)`, `groupBy(string $field, ?string $customAlias = null)`, `random()` (`ORDER BY rand()`), `indexBy(string $field, ?string $customAlias = null)`.
+- `order(string $field, \SortDirection|string $direction = \SortDirection::Ascending, ?string $customAlias = null)` (strings `'ASC'`/`'DESC'` still accepted and converted to `\SortDirection`, so no Doctrine ORM 3.7 deprecation; when calling `$qb->orderBy()`/`addOrderBy()` directly, pass `\SortDirection` yourself), `groupBy(string $field, ?string $customAlias = null)`, `random()` (`ORDER BY rand()`), `indexBy(string $field, ?string $customAlias = null)`.
 
 ## `DateCriteria` (opt-in trait)
 

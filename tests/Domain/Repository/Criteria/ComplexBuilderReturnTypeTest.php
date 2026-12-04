@@ -71,7 +71,7 @@ class ComplexBuilderReturnTypeTest extends TestCase
             ->willReturnCallback(fn (?string $customAlias, string $field): string => ($customAlias ?? 'e').'.'.$field);
         $builderCriteria->expects(self::atLeastOnce())->method('getQueryBuilder')->willReturn($queryBuilder);
         $builderCriteria->expects(self::atLeastOnce())->method('getValue')->willReturnCallback(static fn (mixed $value): mixed => $value);
-        $builderCriteria->expects(self::atLeastOnce())->method('setParameter')->willReturn($builderCriteria);
+        $builderCriteria->expects(self::atLeastOnce())->method('bindParameter')->willReturn('param_0');
 
         return new ComplexBuilder($builderCriteria);
     }

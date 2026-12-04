@@ -15,4 +15,6 @@ interface BuilderCriteriaInterface
     public function getQueryBuilder(): QueryBuilder;
 
     public function setParameter(string $paramName, mixed $value, ?string $type = null): self;
+
+    public function bindParameter(string $base, mixed $value, ?string $type = null): string;
 }

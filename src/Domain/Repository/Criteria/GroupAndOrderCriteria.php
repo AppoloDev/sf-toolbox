@@ -11,8 +11,19 @@ trait GroupAndOrderCriteria
         return $this;
     }
 
-    public function order(string $field, string $direction = 'ASC', ?string $customAlias = null): self
+    /**
+     * @param \SortDirection|'ASC'|'DESC'|'asc'|'desc'|string $direction
+     */
+    public function order(string $field, \SortDirection|string $direction = \SortDirection::Ascending, ?string $customAlias = null): self
     {
+        if (is_string($direction)) {
+            $direction = match (strtolower($direction)) {
+                'asc' => \SortDirection::Ascending,
+                'desc' => \SortDirection::Descending,
+                default => throw new \InvalidArgumentException(sprintf('Invalid sort direction "%s".', $direction)),
+            };
+        }
+
         $this->qb->addOrderBy($this->getAliasField($customAlias, $field), $direction);
 
         return $this;

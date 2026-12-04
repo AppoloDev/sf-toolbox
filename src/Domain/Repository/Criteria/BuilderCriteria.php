@@ -154,6 +154,15 @@ trait BuilderCriteria
         return $this;
     }
 
+    public function bindParameter(string $base, mixed $value, ?string $type = null): string
+    {
+        $qb = $this->parentQb ?? $this->qb;
+        $paramName = $base.'_'.count($qb->getParameters());
+        $qb->setParameter($paramName, $value, $type);
+
+        return $paramName;
+    }
+
     public function getValue(mixed $value): mixed
     {
         if ($value instanceof AbstractUid) {

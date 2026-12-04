@@ -15,7 +15,7 @@
         "ext-zip": "*",
         "php": ">=8.4",
         "twig/twig": "^3.0",
-        "doctrine/orm": "^3.0",
+        "doctrine/orm": "^3.7",
         "symfony/serializer": "^8.1",
         "symfony/uid": "^8.1",
         "symfony/console": "^8.1",
