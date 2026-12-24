@@ -83,12 +83,12 @@ class ComplexBuilderUuidTest extends TestCase
                 return is_string($value) && UuidUtils::isUuid($value) ? Uuid::fromString($value)->toBinary() : $value;
             }
         );
-        $builderCriteria->expects(self::once())->method('setParameter')
-            ->willReturnCallback(function (string $paramName, mixed $value, ?string $type = null) use ($captured, $builderCriteria) {
+        $builderCriteria->expects(self::once())->method('bindParameter')
+            ->willReturnCallback(function (string $base, mixed $value, ?string $type = null) use ($captured): string {
                 $captured->value = $value;
                 $captured->type = $type;
 
-                return $builderCriteria;
+                return $base.'_0';
             });
 
         return [$builderCriteria, $captured];

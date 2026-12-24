@@ -46,9 +46,12 @@ trait BuilderCriteria
         return $this;
     }
 
-    public function set(string $field, int|float|bool|string|null $value, ?string $customAlias = null): self
+    public function set(string $field, int|float|bool|string|\DateTimeInterface|AbstractUid|null $value, ?string $customAlias = null): self
     {
-        $this->qb->set($this->getAliasField($customAlias, $field), $value);
+        $isUuid = $value instanceof AbstractUid || (is_string($value) && Uuid::isValid($value));
+        $param = $this->bindParameter('set'.$field, $this->getValue($value), $isUuid ? 'uuid' : null);
+
+        $this->qb->set($this->getAliasField($customAlias, $field), ':'.$param);
 
         return $this;
     }
@@ -152,6 +155,15 @@ trait BuilderCriteria
         $qb->setParameter($paramName, $value, $type);
 
         return $this;
+    }
+
+    public function bindParameter(string $base, mixed $value, ?string $type = null): string
+    {
+        $qb = $this->parentQb ?? $this->qb;
+        $paramName = $base.'_'.count($qb->getParameters());
+        $qb->setParameter($paramName, $value, $type);
+
+        return $paramName;
     }
 
     public function getValue(mixed $value): mixed

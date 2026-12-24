@@ -132,6 +132,19 @@ $repository->getAliasField('b', 'title');  // "b.title"
 
 Pose un paramètre lié sur le `QueryBuilder` — sur le `QueryBuilder` **parent** si on est dans une sous-requête (voir `getSubQb()`), sinon sur le `QueryBuilder` courant.
 
+### `bindParameter(string $base, mixed $value, ?string $type = null): string`
+
+Pose un paramètre lié sous un nom **déterministe** `<base>_<N>` (où `N` = nombre de paramètres déjà posés sur le `QueryBuilder` qui les porte — le parent en sous-requête, comme `setParameter()`) et retourne ce nom pour l'utiliser dans l'expression DQL. C'est ce qu'utilise [`ComplexBuilder`](ComplexBuilder.md) pour tous ses paramètres.
+
+Pourquoi déterministe : le query cache Doctrine (DQL → SQL) est indexé par le texte DQL. Une même requête construite deux fois produit ainsi exactement le même DQL et réutilise l'entrée de cache. Avec des noms aléatoires (l'ancien `uniqid()`), chaque appel créait une nouvelle entrée — en prod, sur un cache fichier sans expiration (`cache.system`), le dossier `var/cache/prod/pools/system` grossissait sans limite.
+
+```php
+$name = $repository->bindParameter('valuestatus', 'active'); // "valuestatus_0"
+$repository->getQueryBuilder()->andWhere('book.status = :'.$name);
+```
+
+À préférer à `setParameter()` avec un nom généré à la main (`uniqid()`, `random_bytes()`…) dès que le nom doit être unique dans la requête.
+
 ### `getValue(mixed $value): mixed`
 
 Convertit automatiquement une chaîne UUID valide, ou un objet `Symfony\Component\Uid\AbstractUid` (ex: `Uuid`), en sa forme binaire (`->toBinary()`), sinon retourne la valeur telle quelle. Utilisé en interne par [`ComplexBuilder`](ComplexBuilder.md) pour que vous puissiez passer une chaîne UUID brute ou un objet Uid à `eq()`/`in()`/etc. sans conversion manuelle.

@@ -17,7 +17,7 @@ class ComplexBuilder
 
     public function orX(Composite|Comparison|string|null ...$conditions): ?Composite
     {
-        $conditions = array_filter($conditions, fn (mixed $condition) => !is_null($condition));
+        $conditions = array_values(array_filter($conditions, fn (mixed $condition) => !is_null($condition)));
         if (0 === count($conditions)) {
             return null;
         }
@@ -35,10 +35,9 @@ class ComplexBuilder
                 foreach ($fields as $fieldToSearch) {
                     $aliasField = $this->builderCriteria->getAliasField($customAlias, $fieldToSearch);
                     $value = ('id' === $fieldToSearch && $isUuid ? Uuid::fromString($term)->toBinary() : $term);
-                    $paramName = $fieldToSearch.uniqid();
+                    $paramName = $this->builderCriteria->bindParameter($fieldToSearch, $isUuid ? $value : '%'.strtolower($value).'%');
                     $orX->add($this->builderCriteria->getQueryBuilder()->expr()->like('LOWER('.$aliasField.')', ':'.$paramName));
                     $orX->add($this->builderCriteria->getQueryBuilder()->expr()->like($aliasField, ':'.$paramName));
-                    $this->builderCriteria->setParameter($paramName, $isUuid ? $value : '%'.strtolower($value).'%');
                 }
             }
 
@@ -50,7 +49,7 @@ class ComplexBuilder
 
     public function andX(Composite|Comparison|string|null ...$conditions): ?Composite
     {
-        $conditions = array_filter($conditions, fn (mixed $condition) => null !== $condition);
+        $conditions = array_values(array_filter($conditions, fn (mixed $condition) => null !== $condition));
         if (0 === count($conditions)) {
             return null;
         }
@@ -121,11 +120,8 @@ class ComplexBuilder
     public function between(string $field, string|\DateTimeInterface|null $from, string|\DateTimeInterface|null $to, ?string $customAlias = null): string
     {
         $aliasField = $this->builderCriteria->getAliasField($customAlias, $field);
-        $fromParamName = 'from'.$field.uniqid();
-        $toParamName = 'to'.$field.uniqid();
-        $this->builderCriteria
-            ->setParameter($fromParamName, $from)
-            ->setParameter($toParamName, $to);
+        $fromParamName = $this->builderCriteria->bindParameter('from'.$field, $from);
+        $toParamName = $this->builderCriteria->bindParameter('to'.$field, $to);
 
         return $this->builderCriteria->getQueryBuilder()
             ->expr()->between($aliasField, ':'.$fromParamName, ':'.$toParamName);
@@ -143,11 +139,9 @@ class ComplexBuilder
         ?string $customAlias = null,
     ): Comparison|Func {
         $aliasField = $this->builderCriteria->getAliasField($customAlias, $field);
-        $paramName = 'value'.$field.uniqid();
-
         $isUuid = $value instanceof AbstractUid || (is_string($value) && Uuid::isValid($value));
 
-        $this->builderCriteria->setParameter($paramName,
+        $paramName = $this->builderCriteria->bindParameter('value'.$field,
             is_array($value)
                 ? array_map(fn (mixed $val) => $this->builderCriteria->getValue($val), $value)
                 : $this->builderCriteria->getValue($value),

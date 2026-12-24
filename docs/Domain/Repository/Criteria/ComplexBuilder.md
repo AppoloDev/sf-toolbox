@@ -38,7 +38,7 @@ $cb->orX($cb->isNull('deletedAt'), $cb->gt('deletedAt', new \DateTime()));
 
 ### `searchIntoFields(?string $query, array $fields, ?string $customAlias = null): ?Composite`
 
-Construit une recherche "plein texte" basique : découpe `$query` sur les espaces, et pour chaque terme, ajoute une clause `OR LIKE` (insensible à la casse) sur chacun des `$fields`. Cas particulier : si un champ s'appelle `id` et que le terme est un UUID valide, la comparaison se fait en exact-match binaire plutôt qu'en `LIKE`. Retourne `null` si `$query` est vide/`null` ou si `$fields` est vide.
+Construit une recherche "plein texte" basique : découpe `$query` sur les espaces, et pour chaque terme, ajoute une clause `OR LIKE` (insensible à la casse) sur chacun des `$fields`. Cas particulier : si un champ s'appelle `id` et que le terme est un UUID valide, la comparaison se fait en exact-match binaire plutôt qu'en `LIKE`. Retourne `null` si `$query` est vide/`null` ou si `$fields` est vide. Un paramètre lié par couple terme/champ, nommé via [`bindParameter()`](BuilderCriteria.md) (ex. `firstname_0`, `lastname_1`…).
 
 ```php
 $cb->searchIntoFields('jean dupont', ['firstname', 'lastname', 'email']);
@@ -88,11 +88,11 @@ Inégalité `champ != valeur`.
 
 ### `between(string $field, string|\DateTimeInterface|null $from, string|\DateTimeInterface|null $to, ?string $customAlias = null): string`
 
-`champ BETWEEN :from AND :to` — pose lui-même les deux paramètres liés (noms générés dynamiquement via `uniqid()`, donc pas de risque de collision si utilisé plusieurs fois dans la même requête).
+`champ BETWEEN :from AND :to` — pose lui-même les deux paramètres liés (noms indexés par requête via `bindParameter()`, ex. `fromdate_0` / `todate_1` : pas de collision si utilisé plusieurs fois dans la même requête, et DQL identique d'un appel à l'autre, donc query cache Doctrine réutilisé).
 
 ### `comparisonOperator(DoctrineOperator $operator, string $field, array|string|bool|int|\DateTimeInterface|AbstractUid|null $value, ?string $customAlias = null): Comparison|Func`
 
-Méthode générique sur laquelle `eq`/`notEq`/`in`/`notIn`/`gte`/`gt`/`lte`/`lt` sont toutes construites (voir [DoctrineOperator](DoctrineOperator.md) pour la liste des opérateurs). Pose automatiquement le paramètre lié, avec détection d'UUID — chaîne UUID valide ou objet `AbstractUid` — (bind avec le type Doctrine `uuid` le cas échéant) et conversion de tableau (`array_map` sur chaque valeur via `getValue()`). Le type de retour réel est affiné par opérateur via une annotation PHPStan conditionnelle (`Func` pour `IN`/`NOT IN`, `Comparison` sinon) ; les méthodes `eq`/`in`/etc. ci-dessus exposent déjà ce type précis, cette signature générique reste `Comparison|Func`.
+Méthode générique sur laquelle `eq`/`notEq`/`in`/`notIn`/`gte`/`gt`/`lte`/`lt` sont toutes construites (voir [DoctrineOperator](DoctrineOperator.md) pour la liste des opérateurs). Pose automatiquement le paramètre lié (nom déterministe `value<champ>_<N>` via [`bindParameter()`](BuilderCriteria.md), pour que le query cache Doctrine soit réutilisé), avec détection d'UUID — chaîne UUID valide ou objet `AbstractUid` — (bind avec le type Doctrine `uuid` le cas échéant) et conversion de tableau (`array_map` sur chaque valeur via `getValue()`). Le type de retour réel est affiné par opérateur via une annotation PHPStan conditionnelle (`Func` pour `IN`/`NOT IN`, `Comparison` sinon) ; les méthodes `eq`/`in`/etc. ci-dessus exposent déjà ce type précis, cette signature générique reste `Comparison|Func`.
 
 Vous n'avez normalement pas besoin d'appeler cette méthode directement — utilisez plutôt `eq`/`in`/etc.
 
