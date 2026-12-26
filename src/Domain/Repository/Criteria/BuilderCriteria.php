@@ -170,7 +170,7 @@ trait BuilderCriteria
         return $rows;
     }
 
-    public function exists(): bool
+    public function hasResults(): bool
     {
         $this->qb->select('1 AS present')->setMaxResults(1);
 
@@ -214,21 +214,56 @@ trait BuilderCriteria
     }
 
     /**
+     * Same as pluck() for a column of strings or uuids. Null values are left out.
+     *
+     * @return list<string>
+     */
+    public function pluckStrings(string $field, ?string $customAlias = null): array
+    {
+        return array_map(
+            static fn (bool|float|int|string $value): string => (string) $value,
+            array_values(array_filter($this->pluck($field, $customAlias), 'is_scalar')),
+        );
+    }
+
+    /**
+     * Same as pluck() for a column of integers. Null values are left out.
+     *
+     * @return list<int>
+     */
+    public function pluckInts(string $field, ?string $customAlias = null): array
+    {
+        return array_map(
+            static fn (bool|float|int|string $value): int => (int) $value,
+            array_values(array_filter($this->pluck($field, $customAlias), 'is_scalar')),
+        );
+    }
+
+    /**
      * Counts the rows by value of a column and returns `value => count`. An association is grouped by the id of the related entity.
      *
-     * @return array<array-key, int>
+     * @return array<string, int>
      */
     public function countBy(string $groupField, string $countField = 'id', bool $distinct = false, ?string $groupAlias = null, ?string $countAlias = null): array
     {
-        [$expression, $uuidAssociation] = $this->columnExpression($groupField, $groupAlias);
-        $counted = $this->getAliasField($countAlias, $countField);
-        $this->qb
-            ->select($expression.' AS group_value', ($distinct ? 'COUNT(DISTINCT '.$counted.')' : 'COUNT('.$counted.')').' AS total')
-            ->groupBy('group_value');
-
         $counts = [];
-        foreach ($this->qb->getQuery()->getArrayResult() as $row) {
-            $counts[$this->normalizeKey($row['group_value'], $uuidAssociation)] = (int) $row['total'];
+        foreach ($this->countGroups($groupField, $countField, $distinct, $groupAlias, $countAlias) as $value => $total) {
+            $counts[(string) $value] = $total;
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Same as countBy() for a column of integers, such as the id of an entity with an integer id.
+     *
+     * @return array<int, int>
+     */
+    public function countByInts(string $groupField, string $countField = 'id', bool $distinct = false, ?string $groupAlias = null, ?string $countAlias = null): array
+    {
+        $counts = [];
+        foreach ($this->countGroups($groupField, $countField, $distinct, $groupAlias, $countAlias) as $value => $total) {
+            $counts[(int) $value] = $total;
         }
 
         return $counts;
@@ -290,6 +325,26 @@ trait BuilderCriteria
     public function getQueryBuilder(): QueryBuilder
     {
         return $this->qb;
+    }
+
+    /**
+     * @return array<array-key, int>
+     */
+    private function countGroups(string $groupField, string $countField, bool $distinct, ?string $groupAlias, ?string $countAlias): array
+    {
+        [$expression, $uuidAssociation] = $this->columnExpression($groupField, $groupAlias);
+        $counted = $this->getAliasField($countAlias, $countField);
+        $this->qb
+            ->select($expression.' AS group_value', ($distinct ? 'COUNT(DISTINCT '.$counted.')' : 'COUNT('.$counted.')').' AS total')
+            ->groupBy('group_value');
+
+        $counts = [];
+        foreach ($this->qb->getQuery()->getArrayResult() as $row) {
+            $value = $this->normalizeKey($row['group_value'], $uuidAssociation);
+            $counts[is_int($value) ? $value : (string) $value] = (int) $row['total'];
+        }
+
+        return $counts;
     }
 
     /**
