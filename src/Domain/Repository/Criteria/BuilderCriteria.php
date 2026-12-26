@@ -4,10 +4,15 @@ namespace AppoloDev\SFToolboxBundle\Domain\Repository\Criteria;
 
 use AppoloDev\SFToolboxBundle\Domain\Entity\Concern\Identifiable\IdentifiableInterface;
 use AppoloDev\SFToolboxBundle\Utils\UuidUtils;
+use Doctrine\ORM\AbstractQuery;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Uid\AbstractUid;
 use Symfony\Component\Uid\Uuid;
 
+/**
+ * @template TEntity of object
+ */
 trait BuilderCriteria
 {
     protected QueryBuilder $qb;
@@ -77,6 +82,9 @@ trait BuilderCriteria
         return $this;
     }
 
+    /**
+     * @return TEntity|null
+     */
     public function getSingleResult(): ?object
     {
         $this->qb->setMaxResults(1);
@@ -90,16 +98,28 @@ trait BuilderCriteria
         return (int) $this->qb->getQuery()->getSingleScalarResult();
     }
 
+    /**
+     * @return list<TEntity>
+     */
     public function getResults(): array
     {
-        return $this->qb->getQuery()->getResult();
+        /** @var list<TEntity> $results */
+        $results = $this->qb->getQuery()->getResult();
+
+        return $results;
     }
 
+    /**
+     * @return list<array<string, mixed>>
+     */
     public function getArrayResults(): array
     {
         return $this->qb->getQuery()->getArrayResult();
     }
 
+    /**
+     * @return array<string, TEntity>
+     */
     public function getResultsIndexedBy(string $field): array
     {
         $results = array_reduce($this->getQB()->getResults(), function (?array $acc, mixed $item) use ($field) {
@@ -115,6 +135,9 @@ trait BuilderCriteria
         return is_null($results) ? [] : $results;
     }
 
+    /**
+     * @return array<string, TEntity>
+     */
     public function getResultsIndexedById(): array
     {
         $results = array_reduce($this->getQB()->getResults(), function (?array $acc, IdentifiableInterface $item) {
@@ -124,6 +147,91 @@ trait BuilderCriteria
         });
 
         return is_null($results) ? [] : $results;
+    }
+
+    /**
+     * Runs an update or a delete query and returns the number of affected rows.
+     */
+    public function execute(): int
+    {
+        return (int) $this->qb->getQuery()->execute();
+    }
+
+    /**
+     * Reads the rows one by one as arrays, without loading them all in memory.
+     *
+     * @return iterable<array<string, mixed>>
+     */
+    public function iterate(): iterable
+    {
+        /** @var iterable<array<string, mixed>> $rows */
+        $rows = $this->qb->getQuery()->toIterable([], AbstractQuery::HYDRATE_ARRAY);
+
+        return $rows;
+    }
+
+    public function exists(): bool
+    {
+        $this->qb->select('1 AS present')->setMaxResults(1);
+
+        return [] !== $this->qb->getQuery()->getArrayResult();
+    }
+
+    /**
+     * Replaces the select part with raw DQL expressions, for example `IDENTITY(card.set) AS set_id`.
+     */
+    public function selectRaw(string ...$expressions): self
+    {
+        $this->qb->select(...$expressions);
+
+        return $this;
+    }
+
+    /**
+     * Adds a raw DQL condition. Bind its parameters with setParameter().
+     */
+    public function whereRaw(string $dql): self
+    {
+        $this->qb->andWhere($dql);
+
+        return $this;
+    }
+
+    /**
+     * Returns the values of one column. An association gives the id of the related entity and a Uuid gives its RFC 4122 string.
+     *
+     * @return list<bool|float|int|string|\DateTimeInterface|null>
+     */
+    public function pluck(string $field, ?string $customAlias = null): array
+    {
+        [$expression, $uuidAssociation] = $this->columnExpression($field, $customAlias);
+        $this->qb->select($expression.' AS value');
+
+        return array_values(array_map(
+            fn (array $row) => $this->normalizeKey($row['value'], $uuidAssociation),
+            $this->qb->getQuery()->getArrayResult(),
+        ));
+    }
+
+    /**
+     * Counts the rows by value of a column and returns `value => count`. An association is grouped by the id of the related entity.
+     *
+     * @return array<array-key, int>
+     */
+    public function countBy(string $groupField, string $countField = 'id', bool $distinct = false, ?string $groupAlias = null, ?string $countAlias = null): array
+    {
+        [$expression, $uuidAssociation] = $this->columnExpression($groupField, $groupAlias);
+        $counted = $this->getAliasField($countAlias, $countField);
+        $this->qb
+            ->select($expression.' AS group_value', ($distinct ? 'COUNT(DISTINCT '.$counted.')' : 'COUNT('.$counted.')').' AS total')
+            ->groupBy('group_value');
+
+        $counts = [];
+        foreach ($this->qb->getQuery()->getArrayResult() as $row) {
+            $counts[$this->normalizeKey($row['group_value'], $uuidAssociation)] = (int) $row['total'];
+        }
+
+        return $counts;
     }
 
     public function complexQuery(callable $callable): self
@@ -182,5 +290,64 @@ trait BuilderCriteria
     public function getQueryBuilder(): QueryBuilder
     {
         return $this->qb;
+    }
+
+    /**
+     * @return array{string, bool} the DQL expression and whether it gives the binary id of a related entity with a uuid id
+     */
+    private function columnExpression(string $field, ?string $customAlias): array
+    {
+        $alias = $this->getAlias($customAlias);
+        $metadata = $this->metadataOfAlias($alias);
+        if (null === $metadata || !$metadata->hasAssociation($field)) {
+            return [$alias.'.'.$field, false];
+        }
+
+        $target = $this->getEntityManager()->getClassMetadata($metadata->getAssociationTargetClass($field));
+        $idType = $target->getTypeOfField($target->getSingleIdentifierFieldName());
+
+        return ['IDENTITY('.$alias.'.'.$field.')', 'uuid' === $idType];
+    }
+
+    private function normalizeKey(mixed $value, bool $uuidAssociation): bool|float|int|string|\DateTimeInterface|null
+    {
+        if ($value instanceof AbstractUid) {
+            return $value->toRfc4122();
+        }
+        if ($uuidAssociation && is_string($value)) {
+            return Uuid::fromBinary($value)->toRfc4122();
+        }
+
+        return is_scalar($value) || $value instanceof \DateTimeInterface ? $value : null;
+    }
+
+    /**
+     * @return ClassMetadata<object>|null
+     */
+    private function metadataOfAlias(string $alias): ?ClassMetadata
+    {
+        $roots = $this->qb->getRootAliases();
+        $index = array_search($alias, $roots, true);
+        if (false !== $index) {
+            return $this->getEntityManager()->getClassMetadata($this->qb->getRootEntities()[$index]);
+        }
+
+        foreach ($this->qb->getDQLPart('join') as $joins) {
+            foreach ($joins as $join) {
+                if ($join->getAlias() !== $alias) {
+                    continue;
+                }
+                $path = $join->getJoin();
+                if (!str_contains($path, '.')) {
+                    return $this->getEntityManager()->getClassMetadata($path);
+                }
+                [$parentAlias, $association] = explode('.', $path, 2);
+                $parent = $this->metadataOfAlias($parentAlias);
+
+                return null === $parent ? null : $this->getEntityManager()->getClassMetadata($parent->getAssociationTargetClass($association));
+            }
+        }
+
+        return null;
     }
 }
