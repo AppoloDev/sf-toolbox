@@ -6,6 +6,7 @@ namespace AppoloDev\SFToolboxBundle\Tests\Fixtures;
 
 use AppoloDev\SFToolboxBundle\Domain\Repository\Criteria\BuilderCriteria;
 use AppoloDev\SFToolboxBundle\Domain\Repository\Criteria\BuilderCriteriaInterface;
+use AppoloDev\SFToolboxBundle\Domain\Repository\Criteria\GroupAndOrderCriteria;
 use AppoloDev\SFToolboxBundle\Domain\Repository\Criteria\JoinCriteria;
 use AppoloDev\SFToolboxBundle\Domain\Repository\Criteria\WhereCriteria;
 use Doctrine\ORM\EntityRepository;
@@ -17,6 +18,7 @@ class ItemRepository extends EntityRepository implements BuilderCriteriaInterfac
 {
     /** @use BuilderCriteria<Item> */
     use BuilderCriteria;
+    use GroupAndOrderCriteria;
     use JoinCriteria;
     use WhereCriteria;
 

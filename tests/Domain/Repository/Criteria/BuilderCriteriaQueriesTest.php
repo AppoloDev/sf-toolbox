@@ -53,7 +53,7 @@ class BuilderCriteriaQueriesTest extends TestCase
 
     public function testCountByGroupsByAScalarField(): void
     {
-        self::assertSame([1 => 1, 2 => 2, 3 => 1], $this->repository->getQB()->countBy('level'));
+        self::assertSame([1 => 1, 2 => 2, 3 => 1], $this->repository->getQB()->countByInts('level'));
     }
 
     public function testCountByCanCountDistinctValues(): void
@@ -92,10 +92,16 @@ class BuilderCriteriaQueriesTest extends TestCase
         self::assertSame([1, 2, 2, 3], $this->repository->getQB()->whereRaw('item.level > 0')->pluck('level'));
     }
 
-    public function testExists(): void
+    public function testPluckStringsAndPluckIntsReturnTypedLists(): void
     {
-        self::assertTrue($this->repository->getQB()->eq('name', 'a')->exists());
-        self::assertFalse($this->repository->getQB()->eq('name', 'zzz')->exists());
+        self::assertSame([$this->base->id->toRfc4122(), $this->base->id->toRfc4122(), $this->base->id->toRfc4122(), $this->promo->id->toRfc4122()], $this->repository->getQB()->order('level')->pluckStrings('pack'));
+        self::assertSame([1, 2, 2, 3], $this->repository->getQB()->order('level')->pluckInts('level'));
+    }
+
+    public function testHasResults(): void
+    {
+        self::assertTrue($this->repository->getQB()->eq('name', 'a')->hasResults());
+        self::assertFalse($this->repository->getQB()->eq('name', 'zzz')->hasResults());
     }
 
     public function testWhereRawAndSelectRawChainWithSetParameter(): void
